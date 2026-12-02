@@ -3,7 +3,7 @@
  * Uses Vite proxy (/api -> http://127.0.0.1:8000).
  */
 
-const API_BASE = '/api';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
 
 export async function fetchCategories() {
   try {
@@ -144,6 +144,223 @@ export function clearStoredAuth() {
     localStorage.removeItem('pcloom_auth_user');
     localStorage.removeItem('pcloom_auth_token');
   } catch (e) {}
+}
+
+export class AuthExpiredError extends Error {
+  constructor(message = 'Your session has expired. Please sign in to continue.') {
+    super(message);
+    this.name = 'AuthExpiredError';
+    this.code = 'AUTH_EXPIRED';
+  }
+}
+
+function extractApiErrorMessage(data, fallbackMsg) {
+  if (!data || typeof data !== 'object') return fallbackMsg;
+  if (typeof data.error === 'string' && data.error.trim()) return data.error;
+  if (typeof data.detail === 'string' && data.detail.trim()) return data.detail;
+  const firstVal = Object.values(data)[0];
+  if (Array.isArray(firstVal) && firstVal.length > 0) return String(firstVal[0]);
+  if (typeof firstVal === 'string') return firstVal;
+  return fallbackMsg;
+}
+
+/**
+ * Create a PENDING PcLoom demo order and initialize a Razorpay Test Mode order.
+ * Authoritative INR totals are strictly calculated server-side.
+ */
+export async function createCheckoutOrder(payload) {
+  const auth = getStoredAuth();
+  if (!auth?.tokens?.access) {
+    throw new AuthExpiredError('Please sign in to proceed to checkout.');
+  }
+
+  const res = await fetch(`${API_BASE}/orders/checkout/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${auth.tokens.access}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (res.status === 401) {
+    clearStoredAuth();
+    throw new AuthExpiredError('Your sign-in session expired. Please sign in again.');
+  }
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {
+    data = {};
+  }
+
+  if (!res.ok) {
+    const err = new Error(extractApiErrorMessage(data, 'Unable to initialize checkout order.'));
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+
+  return data;
+}
+
+/**
+ * Fetch a short-lived Braintree Sandbox Drop-in client token for the signed-in user.
+ */
+export async function fetchBraintreeClientToken() {
+  const auth = getStoredAuth();
+  if (!auth?.tokens?.access) {
+    throw new AuthExpiredError('Please sign in to initialize sandbox payment.');
+  }
+
+  const res = await fetch(`${API_BASE}/orders/client-token/`, {
+    headers: {
+      Authorization: `Bearer ${auth.tokens.access}`,
+    },
+  });
+
+  if (res.status === 401) {
+    clearStoredAuth();
+    throw new AuthExpiredError('Your sign-in session expired. Please sign in again.');
+  }
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {
+    data = {};
+  }
+
+  if (!res.ok) {
+    const err = new Error(extractApiErrorMessage(data, 'Unable to initialize payment gateway.'));
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+
+  return data;
+}
+
+/**
+ * Submit Braintree Drop-in nonce or failure/cancellation state to Django for
+ * authoritative server-side sale & transaction verification.
+ */
+export async function verifyOrderPayment(payload) {
+  const auth = getStoredAuth();
+  if (!auth?.tokens?.access) {
+    throw new AuthExpiredError('Please sign in to verify your payment.');
+  }
+
+  const res = await fetch(`${API_BASE}/orders/verify-payment/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${auth.tokens.access}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (res.status === 401) {
+    clearStoredAuth();
+    throw new AuthExpiredError('Your sign-in session expired. Please sign in again.');
+  }
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {
+    data = {};
+  }
+
+  if (!res.ok) {
+    const err = new Error(extractApiErrorMessage(data, 'Payment verification failed.'));
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+
+  return data;
+}
+
+/**
+ * Fetch paginated order history exclusively for the authenticated customer.
+ */
+export async function fetchOrders(page = 1) {
+  const auth = getStoredAuth();
+  if (!auth?.tokens?.access) {
+    throw new AuthExpiredError('Please sign in to view your order history.');
+  }
+
+  const res = await fetch(`${API_BASE}/orders/?page=${page}`, {
+    headers: {
+      Authorization: `Bearer ${auth.tokens.access}`,
+    },
+  });
+
+  if (res.status === 401) {
+    clearStoredAuth();
+    throw new AuthExpiredError('Your sign-in session expired. Please sign in again.');
+  }
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {
+    data = {};
+  }
+
+  if (!res.ok) {
+    const err = new Error(extractApiErrorMessage(data, 'Failed to load order history.'));
+    err.status = res.status;
+    throw err;
+  }
+
+  if (Array.isArray(data)) {
+    return { count: data.length, next: null, previous: null, results: data };
+  }
+  return {
+    count: data.count ?? (data.results ? data.results.length : 0),
+    next: data.next || null,
+    previous: data.previous || null,
+    results: Array.isArray(data.results) ? data.results : [],
+  };
+}
+
+/**
+ * Fetch detailed snapshot for a single order owned by the authenticated customer.
+ */
+export async function fetchOrderDetail(orderId) {
+  const auth = getStoredAuth();
+  if (!auth?.tokens?.access) {
+    throw new AuthExpiredError('Please sign in to view order details.');
+  }
+
+  const res = await fetch(`${API_BASE}/orders/${orderId}/`, {
+    headers: {
+      Authorization: `Bearer ${auth.tokens.access}`,
+    },
+  });
+
+  if (res.status === 401) {
+    clearStoredAuth();
+    throw new AuthExpiredError('Your sign-in session expired. Please sign in again.');
+  }
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {
+    data = {};
+  }
+
+  if (!res.ok) {
+    const err = new Error(extractApiErrorMessage(data, 'Unable to load order details.'));
+    err.status = res.status;
+    throw err;
+  }
+
+  return data;
 }
 
 export async function registerUser({ name, email, password }) {

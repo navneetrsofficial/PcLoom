@@ -3,6 +3,8 @@ URL configuration for PcLoom project.
 """
 
 from django.contrib import admin
+from django.db import DatabaseError, connection
+from django.http import JsonResponse
 from django.urls import include, path
 from drf_spectacular.views import (
     SpectacularAPIView,
@@ -10,7 +12,20 @@ from drf_spectacular.views import (
     SpectacularSwaggerView,
 )
 
+
+def health_check(request):
+    """Lightweight readiness probe verifying database connectivity without exposing secrets."""
+    engine = connection.settings_dict.get("ENGINE", "").split(".")[-1] or "unknown"
+    try:
+        connection.ensure_connection()
+    except DatabaseError:
+        return JsonResponse({"status": "error", "database": engine}, status=503)
+    return JsonResponse({"status": "ok", "database": engine}, status=200)
+
+
 urlpatterns = [
+    # Health check
+    path("api/health/", health_check, name="health-check"),
     # Django Admin
     path("admin/", admin.site.urls),
     # API Documentation (Swagger & Redoc)

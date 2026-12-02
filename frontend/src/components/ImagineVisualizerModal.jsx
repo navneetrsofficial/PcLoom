@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import DynamicRigPreview from './DynamicRigPreview';
 import { getComponentImage, formatSpecs } from '../utils/hardwareImages';
+import { getProductInrPrice } from '../utils/pricing';
 import './ImagineVisualizerModal.css';
 
 const COMPONENT_ORDER = [
@@ -58,8 +59,7 @@ export default function ImagineVisualizerModal({
   const totalPrice = currentBuild?.totalPrice || Object.values(buildParts).reduce((sum, item) => {
     if (!item) return sum;
     const actualItem = Array.isArray(item) ? item[0] : item;
-    const p = typeof actualItem?.price === 'number' ? actualItem.price : parseFloat(actualItem?.price) || 0;
-    return sum + (p < 2000 ? Math.round(p * 85) : Math.round(p));
+    return sum + getProductInrPrice(actualItem);
   }, 0);
 
   const installedCount = Object.values(buildParts).filter((p) => {
@@ -272,7 +272,7 @@ export default function ImagineVisualizerModal({
                               <div className="inspect-price-box">
                                 <span className="spec-k" style={{ display: 'block', fontSize: '0.72rem' }}>Component Value</span>
                                 <span className="inspect-price">
-                                  ₹ {(currentPart.price ? (currentPart.price < 2000 ? currentPart.price * 85 : currentPart.price) : 0).toLocaleString('en-IN')}
+                                  ₹ {getProductInrPrice(currentPart).toLocaleString('en-IN')}
                                 </span>
                               </div>
                               <button

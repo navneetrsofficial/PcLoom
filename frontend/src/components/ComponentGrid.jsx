@@ -20,6 +20,7 @@ import {
   Filter
 } from 'lucide-react';
 import { fetchProducts } from '../services/api';
+import { getProductInrPrice } from '../utils/pricing';
 import { CATEGORIES as LOCAL_CATEGORIES, PRODUCTS_BY_CATEGORY as FALLBACK_PRODUCTS } from '../data/dashboardData';
 import './ComponentGrid.css';
 
@@ -167,8 +168,7 @@ export default function ComponentGrid({
         }
 
         // Price filter
-        const priceNum = typeof p.price === 'number' ? p.price : parseFloat(p.price) || 0;
-        const inrPrice = priceNum < 2000 ? priceNum * 85 : priceNum;
+        const inrPrice = getProductInrPrice(p);
         if (selectedPriceRange === 'Under 25k' && inrPrice >= 25000) return false;
         if (selectedPriceRange === '25k - 40k' && (inrPrice < 25000 || inrPrice > 40000)) return false;
         if (selectedPriceRange === 'Above 40k' && inrPrice <= 40000) return false;
@@ -377,8 +377,7 @@ export default function ComponentGrid({
             {filteredProducts.map((item, index) => {
               const isAdded = build[selectedCategory]?.id === item.id;
               const isCompared = compareList.some((c) => c.id === item.id);
-              const pNum = typeof item.price === 'number' ? item.price : parseFloat(item.price) || 0;
-              const formattedPrice = pNum < 2000 ? Math.round(pNum * 85) : Math.round(pNum);
+              const formattedPrice = getProductInrPrice(item);
               const { l1, l2 } = formatSpecs(selectedCategory, item);
               const cardImage = getComponentImage(selectedCategory, item);
 

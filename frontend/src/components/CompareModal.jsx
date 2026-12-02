@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { X, Check, Trash2, Plus, Sparkles, Scale } from 'lucide-react';
+import { getProductInrPrice } from '../utils/pricing';
 import './CompareModal.css';
 
 const SPEC_LABEL_MAP = {
@@ -105,8 +106,7 @@ export default function CompareModal({
                   <tr>
                     <th className="spec-label-col sticky-col">Specification</th>
                     {compareList.map((item) => {
-                      const p = typeof item.price === 'number' ? item.price : parseFloat(item.price) || 0;
-                      const formattedPrice = p < 2000 ? Math.round(p * 85) : Math.round(p);
+                      const formattedPrice = getProductInrPrice(item);
                       return (
                         <th key={item.id} className="item-header-col">
                           <div className="item-header-card">

@@ -12,8 +12,10 @@ import SavedBuildsModal from './components/SavedBuildsModal';
 import ImagineVisualizerModal from './components/ImagineVisualizerModal';
 import CompareModal from './components/CompareModal';
 import AuthModal from './components/AuthModal';
+import CheckoutPage from './components/CheckoutPage';
+import OrderConfirmationPage from './components/OrderConfirmationPage';
 import Footer from './components/Footer';
-import { PRODUCTS_BY_CATEGORY } from './data/dashboardData';
+import { getProductInrPrice } from './utils/pricing';
 import {
   createSavedBuild,
   fetchSavedBuilds,
@@ -21,89 +23,160 @@ import {
   checkCompatibility,
   fetchCurrentUser,
   getStoredAuth,
-  clearStoredAuth
+  clearStoredAuth,
+  fetchOrderDetail,
+  AuthExpiredError
 } from './services/api';
 import './App.css';
 
 export default function App() {
-  // Pre-seed with AMD Ryzen 7 7800X3D + RTX 4070 SUPER build matching user's image
+  // Pre-seed with verified canonical DB catalog IDs (AMD Ryzen 7 7800X3D + MSI RTX 4070 Ti AM5 build)
   const [build, setBuild] = useState({
-    cpu: PRODUCTS_BY_CATEGORY.cpu[0], // AMD Ryzen 7 7800X3D
+    cpu: {
+      id: 'cpu-06',
+      category: 'cpu',
+      brand: 'AMD',
+      name: 'Ryzen 7 7800X3D',
+      badge: 'Best Pick',
+      price: 389.99,
+      price_inr: 33149,
+      quantity: 1,
+      image: '/images/products/cpu-06.jpg',
+      specsLine1: '8 Cores / 16 Threads • 4.2/5.0 GHz',
+      specsLine2: 'Socket: AM5 • TDP: 120W',
+      specs: {
+        socket: 'AM5',
+        cores: 8,
+        threads: 16,
+        base_clock_ghz: 4.2,
+        boost_clock_ghz: 5.0,
+        tdp_w: 120,
+        integrated_graphics: true
+      }
+    },
     gpu: [
       {
-        id: 'gpu-custom-4070s',
+        id: 'gpu-03',
         category: 'gpu',
-        brand: 'NVIDIA',
-        name: 'NVIDIA RTX 4070 SUPER',
-        price: 59999,
+        brand: 'MSI',
+        name: 'GeForce RTX 4070 Ti GAMING X TRIO 12G',
+        price: 699.99,
+        price_inr: 59499,
         quantity: 1,
-        image: '/images/gpu_thumb.jpg',
-        specs: { memory_gb: 12, memory_type: 'GDDR6X', tdp_w: 220, length_mm: 242 }
+        image: '/images/products/gpu-03.jpg',
+        specs: {
+          chipset: 'GeForce RTX 4070 Ti',
+          vram_gb: 12,
+          length_mm: 337,
+          tdp_w: 285,
+          power_connectors: '1x 16-pin'
+        }
       }
     ],
     motherboard: {
-      id: 'mb-custom-b650',
+      id: 'mb-04',
       category: 'motherboard',
       brand: 'MSI',
-      name: 'MSI B650 Gaming Plus WiFi',
-      price: 18999,
+      name: 'MAG B650 TOMAHAWK WIFI',
+      price: 209.99,
+      price_inr: 17849,
       quantity: 1,
-      image: '/images/mb_thumb.jpg',
-      specs: { socket: 'AM5', form_factor: 'ATX', memory_type: 'DDR5' }
+      image: '/images/products/mb-04.jpg',
+      specs: {
+        socket: 'AM5',
+        chipset: 'B650',
+        form_factor: 'ATX',
+        memory_type: 'DDR5',
+        memory_slots: 4,
+        max_memory_gb: 256,
+        m2_slots: 3,
+        sata_ports: 6
+      }
     },
     ram: [
       {
-        id: 'ram-custom-vengeance',
+        id: 'ram-08',
         category: 'ram',
-        brand: 'Corsair',
-        name: 'Corsair Vengeance 32GB (16x2)',
-        price: 8999,
+        brand: 'G.Skill',
+        name: 'Flare X5 32GB (2x16GB) DDR5-6000',
+        price: 104.99,
+        price_inr: 8924,
         quantity: 1,
-        image: '/images/ram_thumb.jpg',
-        specs: { capacity_gb: 32, type: 'DDR5', speed_mhz: 6000 }
+        image: '/images/products/ram-08.jpg',
+        specs: {
+          type: 'DDR5',
+          speed_mhz: 6000,
+          modules: 2,
+          capacity_gb: 32,
+          cas_latency: 30
+        }
       }
     ],
     storage: [
       {
-        id: 'ssd-custom-980pro',
+        id: 'storage-01',
         category: 'storage',
         brand: 'Samsung',
-        name: 'Samsung 980 PRO 1TB',
-        price: 7999,
+        name: '980 PRO 1TB',
+        price: 89.99,
+        price_inr: 7649,
         quantity: 1,
-        image: '/images/ssd_thumb.jpg',
-        specs: { capacity_gb: 1000, interface: 'PCIe 4.0' }
+        image: '/images/products/storage-01.jpg',
+        specs: {
+          type: 'NVMe M.2 SSD',
+          interface: 'PCIe 4.0 x4',
+          capacity_gb: 1000,
+          form_factor: 'M.2 2280'
+        }
       }
     ],
     psu: {
-      id: 'psu-custom-rm850e',
+      id: 'psu-08',
       category: 'psu',
       brand: 'Corsair',
-      name: 'Corsair RM850e 850W',
-      price: 7499,
+      name: 'RM850x',
+      price: 134.99,
+      price_inr: 11474,
       quantity: 1,
-      image: '/images/psu_thumb.jpg',
-      specs: { wattage_w: 850, efficiency_rating: '80+ Gold' }
+      image: '/images/products/psu-08.jpg',
+      specs: {
+        wattage_w: 850,
+        efficiency: '80+ Gold',
+        modular: 'Fully Modular',
+        form_factor: 'ATX'
+      }
     },
     cooler: {
-      id: 'clr-custom-ak620',
+      id: 'cooler-03',
       category: 'cooler',
       brand: 'DeepCool',
-      name: 'DeepCool AK620',
-      price: 5499,
+      name: 'AK620',
+      price: 54.99,
+      price_inr: 4674,
       quantity: 1,
-      image: '/images/cooler_thumb.jpg',
-      specs: { type: 'Dual Tower Air', height_mm: 160 }
+      image: '/images/products/cooler-03.jpg',
+      specs: {
+        type: 'Air Cooler',
+        height_mm: 160,
+        supported_sockets: ['AM4', 'AM5', 'LGA1700'],
+        tdp_rating_w: 260
+      }
     },
     case: {
-      id: 'cs-custom-h5flow',
+      id: 'case-07',
       category: 'case',
       brand: 'NZXT',
-      name: 'NZXT H5 Flow',
-      price: 7999,
+      name: 'H5 Flow',
+      price: 89.99,
+      price_inr: 7649,
       quantity: 1,
-      image: '/images/hero_rig_45.png',
-      specs: { form_factor: 'ATX Mid Tower', max_gpu_length_mm: 365, max_cooler_height_mm: 165 }
+      image: '/images/products/case-07.jpg',
+      specs: {
+        supported_form_factors: ['ATX', 'Micro-ATX', 'Mini-ITX'],
+        max_gpu_length_mm: 365,
+        max_cooler_height_mm: 165,
+        psu_form_factor: 'ATX'
+      }
     }
   });
 
@@ -118,19 +191,46 @@ export default function App() {
         id: 'saved-build-01',
         name: 'AMD 1440p Pure Gaming Rig',
         createdAt: 'Today',
-        totalPrice: 151993,
+        totalPrice: 113895,
         parts: {
-          cpu: PRODUCTS_BY_CATEGORY.cpu[0],
-          gpu: { id: 'gpu-01', name: 'NVIDIA RTX 4070 SUPER', price: 59999, brand: 'NVIDIA' },
-          ram: { id: 'ram-01', name: 'Corsair Vengeance 32GB (16x2)', price: 8999, brand: 'Corsair' },
-          cooler: { id: 'clr-01', name: 'DeepCool AK620', price: 5499, brand: 'DeepCool' },
-          case: { id: 'cs-01', name: 'NZXT H5 Flow', price: 7999, brand: 'NZXT' }
+          cpu: { id: 'cpu-06', name: 'Ryzen 7 7800X3D', price: 389.99, price_inr: 33149, brand: 'AMD' },
+          gpu: { id: 'gpu-03', name: 'GeForce RTX 4070 Ti GAMING X TRIO 12G', price: 699.99, price_inr: 59499, brand: 'MSI' },
+          ram: { id: 'ram-08', name: 'Flare X5 32GB (2x16GB) DDR5-6000', price: 104.99, price_inr: 8924, brand: 'G.Skill' },
+          cooler: { id: 'cooler-03', name: 'AK620', price: 54.99, price_inr: 4674, brand: 'DeepCool' },
+          case: { id: 'case-07', name: 'H5 Flow', price: 89.99, price_inr: 7649, brand: 'NZXT' }
         }
       }
     ];
   });
 
-  const [activeNav, setActiveNav] = useState('Build'); // 'Build' (workspace) or 'Components' (encyclopedia)
+  // Read initial view/order state from URL search params so page refresh preserves Order Confirmation & Order History
+  const initialQuery = (() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      return {
+        view: sp.get('view') || 'Build',
+        tab: sp.get('tab') || 'account',
+        orderId: sp.get('orderId') || null
+      };
+    } catch {
+      return { view: 'Build', tab: 'account', orderId: null };
+    }
+  })();
+
+  const [activeNav, setActiveNav] = useState(() => {
+    const allowed = ['Build', 'Components', 'Recommendations', 'My Builds', 'Profile', 'OrderConfirmation'];
+    return allowed.includes(initialQuery.view) ? initialQuery.view : 'Build';
+  });
+  const [profileTab, setProfileTab] = useState(initialQuery.tab || 'account');
+  const [profileOrderId, setProfileOrderId] = useState(
+    initialQuery.view === 'Profile' ? initialQuery.orderId : null
+  );
+  const [confirmationOrderId, setConfirmationOrderId] = useState(
+    initialQuery.view === 'OrderConfirmation' ? initialQuery.orderId : null
+  );
+  const [loadingConfirmedOrder, setLoadingConfirmedOrder] = useState(false);
+  const [confirmedOrderError, setConfirmedOrderError] = useState(null);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [compareList, setCompareList] = useState([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -141,16 +241,68 @@ export default function App() {
   const [activeNotification, setActiveNotification] = useState(null);
   const [compatReport, setCompatReport] = useState(null);
 
-  // Multi-user authentication state
+  // Multi-user authentication & checkout navigation state
   const [currentUser, setCurrentUser] = useState(() => getStoredAuth()?.user || null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState('register');
+  const [pendingCheckoutAfterAuth, setPendingCheckoutAfterAuth] = useState(false);
+  const [confirmedOrder, setConfirmedOrder] = useState(null);
 
   useEffect(() => {
     fetchCurrentUser().then((user) => {
-      if (user) setCurrentUser(user);
+      setCurrentUser(user || null);
     });
   }, []);
+
+  // Keep URL query params synced for refresh persistence on OrderConfirmation & Profile Orders
+  useEffect(() => {
+    try {
+      const sp = new URLSearchParams();
+      if (activeNav === 'OrderConfirmation' && (confirmedOrder?.id || confirmationOrderId)) {
+        sp.set('view', 'OrderConfirmation');
+        sp.set('orderId', confirmedOrder?.id || confirmationOrderId);
+      } else if (activeNav === 'Profile') {
+        sp.set('view', 'Profile');
+        sp.set('tab', profileTab || 'account');
+        if (profileTab === 'orders' && profileOrderId) {
+          sp.set('orderId', profileOrderId);
+        }
+      }
+      const nextUrl = sp.toString() ? `${window.location.pathname}?${sp.toString()}` : window.location.pathname;
+      window.history.replaceState(null, '', nextUrl);
+    } catch {}
+  }, [activeNav, confirmedOrder?.id, confirmationOrderId, profileTab, profileOrderId]);
+
+  // Hydrate confirmed order from backend when refreshing OrderConfirmation URL
+  useEffect(() => {
+    if (
+      activeNav === 'OrderConfirmation' &&
+      currentUser &&
+      confirmationOrderId &&
+      (!confirmedOrder || confirmedOrder.id !== confirmationOrderId)
+    ) {
+      setLoadingConfirmedOrder(true);
+      setConfirmedOrderError(null);
+      fetchOrderDetail(confirmationOrderId)
+        .then((orderData) => {
+          if (orderData.order_status !== 'PAID') {
+            setConfirmedOrder(null);
+            setConfirmedOrderError(
+              `Order ${orderData.order_number} is currently ${orderData.order_status} (payment: ${orderData.payment_status}).`
+            );
+          } else {
+            setConfirmedOrder(orderData);
+          }
+        })
+        .catch((err) => {
+          if (err instanceof AuthExpiredError) {
+            setCurrentUser(null);
+          }
+          setConfirmedOrderError(err.message || 'Unable to retrieve order confirmation.');
+        })
+        .finally(() => setLoadingConfirmedOrder(false));
+    }
+  }, [activeNav, currentUser, confirmationOrderId, confirmedOrder]);
 
   const handleOpenAuth = (tab = 'register') => {
     setAuthModalTab(tab);
@@ -159,12 +311,40 @@ export default function App() {
 
   const handleAuthSuccess = (user) => {
     setCurrentUser(user);
+    if (pendingCheckoutAfterAuth) {
+      setPendingCheckoutAfterAuth(false);
+      setActiveNav('Checkout');
+      scrollToDashboard();
+    }
   };
 
   const handleLogout = () => {
     clearStoredAuth();
     setCurrentUser(null);
+    setPendingCheckoutAfterAuth(false);
+    setConfirmedOrder(null);
+    setConfirmationOrderId(null);
+    setProfileOrderId(null);
+    if (activeNav === 'Checkout' || activeNav === 'OrderConfirmation') {
+      setActiveNav('Build');
+    }
     showNotification('You have signed out successfully.');
+  };
+
+  const handleProceedToCheckout = () => {
+    if (currentBuildPartsCount === 0) {
+      showNotification('Your build is empty! Add components first.');
+      return;
+    }
+    setIsCartOpen(false);
+    if (!currentUser) {
+      setPendingCheckoutAfterAuth(true);
+      showNotification('Please sign in to proceed to checkout. Your build is preserved.');
+      handleOpenAuth('login');
+      return;
+    }
+    setActiveNav('Checkout');
+    scrollToDashboard();
   };
 
   // Theme state: 'dark' | 'light', persisted in localStorage
@@ -389,13 +569,11 @@ export default function App() {
       if (!val) return;
       if (Array.isArray(val)) {
         val.forEach((item) => {
-          const p = typeof item?.price === 'number' ? item.price : parseFloat(item?.price) || 0;
-          const inr = p < 2000 ? Math.round(p * 85) : Math.round(p);
+          const inr = getProductInrPrice(item);
           totalInr += inr * (item.quantity || 1);
         });
       } else {
-        const p = typeof val?.price === 'number' ? val.price : parseFloat(val?.price) || 0;
-        const inr = p < 2000 ? Math.round(p * 85) : Math.round(p);
+        const inr = getProductInrPrice(val);
         totalInr += inr * (val.quantity || 1);
       }
     });
@@ -602,6 +780,59 @@ export default function App() {
                 }}
                 showNotification={showNotification}
                 currentUser={currentUser}
+                initialTab={profileTab}
+                initialOrderId={profileOrderId}
+                onTabChange={(nextTab) => setProfileTab(nextTab)}
+                onSelectOrderId={(nextOrderId) => setProfileOrderId(nextOrderId)}
+                onOpenAuth={() => handleOpenAuth('login')}
+                onAuthExpired={(msg) => {
+                  setCurrentUser(null);
+                  if (msg) showNotification(msg);
+                  handleOpenAuth('login');
+                }}
+              />
+            )}
+
+            {activeNav === 'Checkout' && (
+              <CheckoutPage
+                build={build}
+                currentUser={currentUser}
+                theme={theme}
+                onBackToBuilder={() => {
+                  setActiveNav('Build');
+                  scrollToDashboard();
+                }}
+                onAuthRequired={() => {
+                  setCurrentUser(null);
+                  setPendingCheckoutAfterAuth(true);
+                  handleOpenAuth('login');
+                }}
+                onOrderConfirmed={(orderData) => {
+                  setConfirmedOrder(orderData);
+                  setConfirmationOrderId(orderData?.id || null);
+                  setConfirmedOrderError(null);
+                  setActiveNav('OrderConfirmation');
+                  scrollToDashboard();
+                }}
+                showNotification={showNotification}
+              />
+            )}
+
+            {activeNav === 'OrderConfirmation' && (
+              <OrderConfirmationPage
+                order={confirmedOrder}
+                loading={loadingConfirmedOrder}
+                error={confirmedOrderError}
+                onContinueBuilding={() => {
+                  setActiveNav('Build');
+                  scrollToDashboard();
+                }}
+                onViewOrders={() => {
+                  setProfileTab('orders');
+                  setProfileOrderId(null);
+                  setActiveNav('Profile');
+                  scrollToDashboard();
+                }}
               />
             )}
 
@@ -722,7 +953,7 @@ export default function App() {
         onUpdateQty={handleUpdateQty}
         onClearBuild={handleClearBuild}
         onSaveBuild={handleSaveCurrentBuild}
-        onAddToCart={() => showNotification(`Added build with ${currentBuildPartsCount} components to checkout cart!`)}
+        onAddToCart={handleProceedToCheckout}
         onShareBuild={handleShareBuild}
       />
 
@@ -768,7 +999,10 @@ export default function App() {
       {/* 7. Sign In & Registration Modal (Amazon-style Multi-User Auth) */}
       <AuthModal
         isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
+        onClose={() => {
+          setIsAuthModalOpen(false);
+          setPendingCheckoutAfterAuth(false);
+        }}
         onAuthSuccess={handleAuthSuccess}
         showNotification={showNotification}
         initialTab={authModalTab}

@@ -1,9 +1,14 @@
 from decimal import Decimal
-from django.test import TestCase
+from pathlib import Path
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.core.management import call_command
 from rest_framework.test import APIClient
 from rest_framework import status
+
+from config.settings import build_database_config
+from catalog.models import Product
+from catalog.pricing import convert_usd_to_inr, get_product_inr_price, inr_to_paise
 
 
 class CatalogAPITests(TestCase):
@@ -89,3 +94,73 @@ class CatalogAPITests(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("error", response.data)
+
+    def test_centralized_pricing_utility_and_api_inr_fields(self):
+        """Catalog API and centralized pricing helper convert USD -> INR consistently."""
+        product = Product.objects.get(id="cpu-01")  # $134.99
+        expected_inr = convert_usd_to_inr(product.price)  # 134.99 * 85 = 11474.15 -> 11474.00
+        self.assertEqual(expected_inr, Decimal("11474.00"))
+        self.assertEqual(get_product_inr_price(product), Decimal("11474.00"))
+        self.assertEqual(inr_to_paise(expected_inr), 1147400)
+
+        url = reverse("catalog:product-detail", kwargs={"id": "cpu-01"})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["price"], "134.99")
+        self.assertEqual(response.data["price_inr"], 11474)
+
+    @override_settings(USD_TO_INR_RATE=Decimal("90"))
+    def test_exchange_rate_is_configurable_via_settings(self):
+        """Pricing conversion respects USD_TO_INR_RATE setting without magnitude thresholds."""
+        self.assertEqual(convert_usd_to_inr(Decimal("100.00")), Decimal("9000.00"))
+        self.assertEqual(convert_usd_to_inr(Decimal("2500.00")), Decimal("225000.00"))
+
+
+class DatabaseConfigurationTests(SimpleTestCase):
+    def test_database_url_postgresql_parsing(self):
+        cfg = build_database_config(
+            base_dir=Path("/tmp/pc"),
+            env={
+                "DATABASE_URL": "postgresql://pcloom_user:p%40ss%23word@db.example.com:5433/pcloom_prod?sslmode=require",
+                "DB_CONN_MAX_AGE": "300",
+            },
+        )
+        self.assertEqual(cfg["ENGINE"], "django.db.backends.postgresql")
+        self.assertEqual(cfg["NAME"], "pcloom_prod")
+        self.assertEqual(cfg["USER"], "pcloom_user")
+        self.assertEqual(cfg["PASSWORD"], "p@ss#word")
+        self.assertEqual(cfg["HOST"], "db.example.com")
+        self.assertEqual(cfg["PORT"], "5433")
+        self.assertEqual(cfg["CONN_MAX_AGE"], 300)
+        self.assertTrue(cfg["CONN_HEALTH_CHECKS"])
+        self.assertEqual(cfg["OPTIONS"], {"sslmode": "require"})
+
+    def test_explicit_postgresql_env_vars(self):
+        cfg = build_database_config(
+            base_dir=Path("/tmp/pc"),
+            env={
+                "DB_ENGINE": "postgresql",
+                "DB_NAME": "pcloom_db",
+                "DB_USER": "postgres",
+                "DB_PASSWORD": "secret",
+                "DB_HOST": "pg.internal",
+                "DB_PORT": "5432",
+                "DB_SSLMODE": "verify-full",
+            },
+        )
+        self.assertEqual(cfg["ENGINE"], "django.db.backends.postgresql")
+        self.assertEqual(cfg["NAME"], "pcloom_db")
+        self.assertEqual(cfg["HOST"], "pg.internal")
+        self.assertEqual(cfg["OPTIONS"], {"sslmode": "verify-full"})
+
+    def test_sqlite_default_fallback(self):
+        cfg = build_database_config(base_dir=Path("/tmp/pc"), env={})
+        self.assertEqual(cfg["ENGINE"], "django.db.backends.sqlite3")
+        self.assertEqual(cfg["NAME"], Path("/tmp/pc") / "db.sqlite3")
+
+    def test_health_check_endpoint(self):
+        res = self.client.get("/api/health/")
+        self.assertEqual(res.status_code, 200)
+        payload = res.json()
+        self.assertEqual(payload["status"], "ok")
+        self.assertIn(payload["database"], ("sqlite3", "postgresql"))

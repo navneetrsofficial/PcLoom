@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Mail, Lock, User, Eye, EyeOff, LogIn, UserPlus, CheckCircle, ShieldCheck } from 'lucide-react';
 import { loginUser, registerUser } from '../services/api';
 import './AuthModal.css';
@@ -14,6 +14,13 @@ export default function AuthModal({
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setTab(initialTab);
+      setError(null);
+    }
+  }, [isOpen, initialTab]);
 
   // Form State
   const [name, setName] = useState('');

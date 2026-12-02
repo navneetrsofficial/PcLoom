@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   User,
   Mail,
@@ -15,20 +15,34 @@ import {
   Shield,
   Save,
   ArrowRight,
+  ArrowLeft,
   Clock,
   Sparkles,
   FileText,
-  Truck,
-  Download,
   Cpu,
-  Tv
+  Tv,
+  Loader2,
+  AlertTriangle,
+  RefreshCw,
+  FlaskConical,
+  Receipt,
+  ChevronRight,
+  Lock
 } from 'lucide-react';
+import { AuthExpiredError, fetchOrders, fetchOrderDetail } from '../services/api';
+import { getComponentImage } from '../utils/hardwareImages';
 import './ProfilePage.css';
 
 export default function ProfilePage({
   onGoToBuilder = () => {},
   showNotification = () => {},
-  currentUser = null
+  currentUser = null,
+  initialTab = 'account',
+  initialOrderId = null,
+  onTabChange = () => {},
+  onSelectOrderId = () => {},
+  onOpenAuth = () => {},
+  onAuthExpired = () => {}
 }) {
   const [profile, setProfile] = useState(() => {
     try {
@@ -69,8 +83,96 @@ export default function ProfilePage({
     };
   });
 
-  const [activeTab, setActiveTab] = useState('account'); // 'account', 'preferences', 'orders'
+  const [activeTab, setActiveTab] = useState(initialTab || 'account'); // 'account', 'preferences', 'orders'
   const [isSaved, setIsSaved] = useState(false);
+
+  // Real API-backed Order History & Detail state
+  const [orders, setOrders] = useState([]);
+  const [ordersCount, setOrdersCount] = useState(0);
+  const [ordersPage, setOrdersPage] = useState(1);
+  const [hasNextOrders, setHasNextOrders] = useState(false);
+  const [hasPrevOrders, setHasPrevOrders] = useState(false);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+  const [ordersError, setOrdersError] = useState(null);
+
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [loadingOrderDetail, setLoadingOrderDetail] = useState(false);
+  const [orderDetailError, setOrderDetailError] = useState(null);
+
+  useEffect(() => {
+    setActiveTab(initialTab || 'account');
+  }, [initialTab]);
+
+  const handleSelectTab = (tabName) => {
+    setActiveTab(tabName);
+    if (tabName !== 'orders') {
+      setSelectedOrder(null);
+      onSelectOrderId(null);
+    }
+    onTabChange(tabName);
+  };
+
+  const loadOrders = useCallback(async (page = 1) => {
+    if (!currentUser) {
+      setOrders([]);
+      setOrdersCount(0);
+      setOrdersError(null);
+      return;
+    }
+
+    setLoadingOrders(true);
+    setOrdersError(null);
+    try {
+      const data = await fetchOrders(page);
+      setOrders(data.results || []);
+      setOrdersCount(data.count || 0);
+      setHasNextOrders(Boolean(data.next));
+      setHasPrevOrders(Boolean(data.previous));
+      setOrdersPage(page);
+    } catch (err) {
+      if (err instanceof AuthExpiredError) {
+        onAuthExpired(err.message);
+        return;
+      }
+      setOrdersError(err.message || 'Could not load your order history.');
+    } finally {
+      setLoadingOrders(false);
+    }
+  }, [currentUser, onAuthExpired]);
+
+  const loadSingleOrderDetail = useCallback(async (orderId) => {
+    if (!currentUser || !orderId) return;
+    setLoadingOrderDetail(true);
+    setOrderDetailError(null);
+    try {
+      const detail = await fetchOrderDetail(orderId);
+      setSelectedOrder(detail);
+      onSelectOrderId(detail.id);
+    } catch (err) {
+      if (err instanceof AuthExpiredError) {
+        onAuthExpired(err.message);
+        return;
+      }
+      setOrderDetailError(err.message || 'Unable to load order details.');
+    } finally {
+      setLoadingOrderDetail(false);
+    }
+  }, [currentUser, onAuthExpired, onSelectOrderId]);
+
+  useEffect(() => {
+    if (activeTab === 'orders' && currentUser) {
+      loadOrders(1);
+    } else if (!currentUser) {
+      setOrders([]);
+      setSelectedOrder(null);
+    }
+  }, [activeTab, currentUser, loadOrders]);
+
+  useEffect(() => {
+    if (activeTab === 'orders' && currentUser && initialOrderId && selectedOrder?.id !== initialOrderId) {
+      loadSingleOrderDetail(initialOrderId);
+    }
+  }, [activeTab, currentUser, initialOrderId, selectedOrder?.id, loadSingleOrderDetail]);
 
   const handleChange = (field, val) => {
     setProfile((prev) => ({ ...prev, [field]: val }));
@@ -106,9 +208,13 @@ export default function ProfilePage({
                 <span>PcLoom Elite Member</span>
               </span>
             </div>
-            <h1 className="profile-name-title">{profile.fullName || 'Customer Profile'}</h1>
+            <h1 className="profile-name-title">
+              {currentUser ? (currentUser.name || profile.fullName || 'Customer Profile') : 'Guest Account'}
+            </h1>
             <p className="profile-email-sub">
-              {profile.email} • {profile.phone} • {profile.city}, {profile.state}
+              {currentUser
+                ? `${currentUser.email || profile.email} • ${profile.city}, ${profile.state}`
+                : 'Sign in to access your profile, saved orders, and checkout history'}
             </p>
           </div>
         </div>
@@ -126,7 +232,7 @@ export default function ProfilePage({
         <button
           type="button"
           className={`profile-tab-btn ${activeTab === 'account' ? 'tab-active' : ''}`}
-          onClick={() => setActiveTab('account')}
+          onClick={() => handleSelectTab('account')}
         >
           <User size={15} />
           <span>Customer & Delivery Details</span>
@@ -135,7 +241,7 @@ export default function ProfilePage({
         <button
           type="button"
           className={`profile-tab-btn ${activeTab === 'preferences' ? 'tab-active' : ''}`}
-          onClick={() => setActiveTab('preferences')}
+          onClick={() => handleSelectTab('preferences')}
         >
           <Sliders size={15} />
           <span>Hardware & Rig Preferences</span>
@@ -144,10 +250,10 @@ export default function ProfilePage({
         <button
           type="button"
           className={`profile-tab-btn ${activeTab === 'orders' ? 'tab-active' : ''}`}
-          onClick={() => setActiveTab('orders')}
+          onClick={() => handleSelectTab('orders')}
         >
           <Package size={15} />
-          <span>Orders & Live Tracking</span>
+          <span>Order History{currentUser && ordersCount > 0 ? ` (${ordersCount})` : ''}</span>
         </button>
       </div>
 
@@ -572,117 +678,334 @@ export default function ProfilePage({
 
         {activeTab === 'orders' && (
           <div className="profile-orders-container">
-            <div className="section-title-wrap">
-              <h3 className="form-section-title">
-                <Package size={16} />
-                <span>Customer Orders & Build Assembly Status</span>
-              </h3>
-              <p className="section-hint">
-                Every custom PC undergoes 24 hours of MemTest86, Cinebench R24, and 3DMark thermal stress tests before dispatch.
-              </p>
-            </div>
+            {!currentUser ? (
+              <div className="orders-state-card">
+                <Lock size={34} className="orders-state-icon" />
+                <h3>Sign In to View Your Orders</h3>
+                <p>
+                  Order history and transaction receipts are tied to your private PcLoom account.
+                </p>
+                <button type="button" className="btn-orders-primary" onClick={onOpenAuth}>
+                  Sign In / Create Account
+                </button>
+              </div>
+            ) : loadingOrderDetail ? (
+              <div className="orders-state-card">
+                <Loader2 size={30} className="orders-spin-icon" />
+                <h3>Loading Order Details...</h3>
+                <p>Retrieving verified order snapshot from PcLoom backend.</p>
+              </div>
+            ) : orderDetailError ? (
+              <div className="orders-state-card state-error">
+                <AlertTriangle size={30} className="orders-state-icon" />
+                <h3>Unable to Load Order</h3>
+                <p>{orderDetailError}</p>
+                <button
+                  type="button"
+                  className="btn-orders-secondary"
+                  onClick={() => {
+                    setOrderDetailError(null);
+                    setSelectedOrder(null);
+                    onSelectOrderId(null);
+                  }}
+                >
+                  <ArrowLeft size={14} />
+                  <span>Back to Order History</span>
+                </button>
+              </div>
+            ) : selectedOrder ? (
+              /* INDIVIDUAL ORDER DETAIL VIEW */
+              <div className="profile-order-detail-view">
+                <div className="order-detail-topbar">
+                  <button
+                    type="button"
+                    className="btn-orders-secondary"
+                    onClick={() => {
+                      setSelectedOrder(null);
+                      onSelectOrderId(null);
+                    }}
+                  >
+                    <ArrowLeft size={14} />
+                    <span>Back to Order History</span>
+                  </button>
 
-            <div className="orders-cards-stack">
-              {/* Order Card 1 */}
-              <div className="order-item-card">
-                <div className="order-top-strip">
-                  <div className="order-id-group">
-                    <span className="order-id-num">Order #PCL-98412</span>
-                    <span className="order-date-tag">Placed on Sep 22, 2026</span>
-                    <span className="order-courier-tag">
-                      <Truck size={12} />
-                      <span>BlueDart Apex Express: BD83921094IN</span>
-                    </span>
-                  </div>
-                  <span className="order-status-badge status-in-progress">
-                    <Clock size={12} />
-                    <span>Assembly & 24h Stress Testing</span>
+                  <button
+                    type="button"
+                    className="btn-orders-secondary"
+                    onClick={() => loadSingleOrderDetail(selectedOrder.id)}
+                  >
+                    <RefreshCw size={14} />
+                    <span>Refresh Order</span>
+                  </button>
+                </div>
+
+                <div className="orders-demo-banner">
+                  <FlaskConical size={17} />
+                  <span>
+                    DEMO ORDER — Braintree Sandbox (PayPal). No real payment was collected and no physical products will be shipped.
                   </span>
                 </div>
 
-                <div className="order-summary-row">
-                  <div className="order-details-col">
-                    <h4 className="order-rig-name">Custom AMD 1440p Pure Gaming Rig</h4>
-                    <p className="order-parts-summary">
-                      AMD Ryzen 7 7800X3D • NVIDIA RTX 4070 SUPER • Corsair Vengeance 32GB DDR5-6000 • Samsung 980 PRO 1TB • NZXT H5 Flow • Corsair RM850e
-                    </p>
-                    <div className="order-destination">
-                      <MapPin size={13} />
-                      <span>Deliver to: {profile.fullName}, {profile.addressLine1}, {profile.city} - {profile.pinCode}</span>
+                <div className="order-item-card">
+                  <div className="order-top-strip">
+                    <div className="order-id-group">
+                      <span className="order-id-num">{selectedOrder.order_number}</span>
+                      <span className="order-date-tag">
+                        Placed on{' '}
+                        {new Date(selectedOrder.created_at).toLocaleString('en-IN', {
+                          dateStyle: 'medium',
+                          timeStyle: 'short'
+                        })}
+                      </span>
+                    </div>
+
+                    <div className="order-badges-cluster">
+                      <span className={`order-status-badge status-${selectedOrder.order_status?.toLowerCase()}`}>
+                        Order: {selectedOrder.order_status}
+                      </span>
+                      <span className="order-payment-pill">
+                        Payment: {selectedOrder.payment_status}
+                      </span>
                     </div>
                   </div>
-                  <div className="order-price-col">
-                    <span className="order-cost-label">Total Amount Paid</span>
-                    <span className="order-cost-num">₹ 1,51,993</span>
-                    <button
-                      type="button"
-                      className="btn-download-invoice"
-                      onClick={() => showNotification('Downloading Official GST Tax Invoice for Order #PCL-98412...')}
-                    >
-                      <Download size={13} />
-                      <span>Tax Invoice (PDF)</span>
-                    </button>
-                  </div>
-                </div>
 
-                {/* 4-Stage Visual Progress Bar */}
-                <div className="order-tracking-bar">
-                  <div className="tracking-step step-done">
-                    <span className="step-dot">✓</span>
-                    <span className="step-name">Order Confirmed</span>
-                    <span className="step-time">Sep 22, 10:14 AM</span>
+                  {selectedOrder.failure_reason && selectedOrder.order_status !== 'PAID' && (
+                    <div className="order-failure-note">
+                      <AlertTriangle size={14} />
+                      <span>{selectedOrder.failure_reason}</span>
+                    </div>
+                  )}
+
+                  <div className="order-detail-meta-grid">
+                    <div className="detail-subcard">
+                      <h4>
+                        <Receipt size={14} />
+                        <span>Payment Information</span>
+                      </h4>
+                      <p>
+                        <span>Total ({selectedOrder.currency}):</span>{' '}
+                        <strong>₹ {Math.round(Number(selectedOrder.total_amount || 0)).toLocaleString('en-IN')}</strong>
+                      </p>
+                      <p>
+                        <span>Payment Status:</span> <strong>{selectedOrder.payment_status}</strong>
+                      </p>
+                      {selectedOrder.braintree_transaction_id && (
+                        <p>
+                          <span>Braintree Transaction ID:</span>{' '}
+                          <code className="mono-ref">{selectedOrder.braintree_transaction_id}</code>
+                        </p>
+                      )}
+                      {(selectedOrder.card_type || selectedOrder.card_last4) && (
+                        <p>
+                          <span>Payment Method:</span>{' '}
+                          <strong>
+                            {selectedOrder.card_type || 'Card'}
+                            {selectedOrder.card_last4 ? ` •••• ${selectedOrder.card_last4}` : ''}
+                          </strong>
+                        </p>
+                      )}
+                      {selectedOrder.gateway_charge_amount && Number(selectedOrder.gateway_charge_amount) > 0 && (
+                        <p>
+                          <span>Gateway Sandbox Charge:</span>{' '}
+                          <strong>
+                            {selectedOrder.gateway_charge_currency || 'USD'}{' '}
+                            {Number(selectedOrder.gateway_charge_amount).toFixed(2)}
+                          </strong>
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="detail-subcard">
+                      <h4>
+                        <MapPin size={14} />
+                        <span>Customer & Delivery Details</span>
+                      </h4>
+                      <p><strong>{selectedOrder.customer_name}</strong></p>
+                      <p>{selectedOrder.email} • {selectedOrder.phone}</p>
+                      <p>
+                        {selectedOrder.address_line}, {selectedOrder.city}, {selectedOrder.state} — {selectedOrder.postal_code}
+                      </p>
+                    </div>
                   </div>
-                  <div className="tracking-step step-done">
-                    <span className="step-dot">✓</span>
-                    <span className="step-name">Parts Quality Inspected</span>
-                    <span className="step-time">Sep 22, 02:40 PM</span>
-                  </div>
-                  <div className="tracking-step step-active">
-                    <span className="step-dot">⚙</span>
-                    <span className="step-name">Assembly & Thermal Benchmarking</span>
-                    <span className="step-time">In Progress</span>
-                  </div>
-                  <div className="tracking-step">
-                    <span className="step-dot">📦</span>
-                    <span className="step-name">Dispatched & Out for Delivery</span>
-                    <span className="step-time">Est. Sep 25</span>
+
+                  <div className="detail-items-section">
+                    <h4>Purchased Components ({selectedOrder.items?.length || 0})</h4>
+                    <div className="detail-items-stack">
+                      {(selectedOrder.items || []).map((item) => {
+                        const unitInr = Math.round(Number(item.unit_price_snapshot || 0));
+                        const lineInr = Math.round(Number(item.line_total || 0));
+                        const thumb = getComponentImage(item.category_snapshot, {
+                          id: item.product_id,
+                          name: item.product_name_snapshot
+                        });
+
+                        return (
+                          <div key={item.id || item.product_id} className="detail-item-row">
+                            <img src={thumb} alt={item.product_name_snapshot} className="detail-item-thumb" />
+                            <div className="detail-item-info">
+                              <span className="detail-item-cat">{item.category_snapshot}</span>
+                              <span className="detail-item-name">{item.product_name_snapshot}</span>
+                            </div>
+                            <span className="detail-item-qty">Qty: {item.quantity}</span>
+                            <span className="detail-item-unit">₹ {unitInr.toLocaleString('en-IN')}</span>
+                            <span className="detail-item-line">₹ {lineInr.toLocaleString('en-IN')}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>
-
-              {/* Order Card 2 (Delivered Reference) */}
-              <div className="order-item-card order-completed-card">
-                <div className="order-top-strip">
-                  <div className="order-id-group">
-                    <span className="order-id-num">Order #PCL-77102</span>
-                    <span className="order-date-tag">Delivered on Aug 14, 2026</span>
+            ) : (
+              /* REAL ORDER HISTORY LIST */
+              <>
+                <div className="orders-header-bar">
+                  <div className="section-title-wrap">
+                    <h3 className="form-section-title">
+                      <Package size={16} />
+                      <span>Your PcLoom Order History</span>
+                    </h3>
+                    <p className="section-hint">
+                      Authenticated Braintree Sandbox orders loaded directly from Django backend.
+                    </p>
                   </div>
-                  <span className="order-status-badge status-delivered">
-                    <CheckCircle2 size={12} />
-                    <span>Delivered & Verified</span>
-                  </span>
+                  <button
+                    type="button"
+                    className="btn-orders-secondary"
+                    onClick={() => loadOrders(ordersPage)}
+                    disabled={loadingOrders}
+                  >
+                    <RefreshCw size={14} className={loadingOrders ? 'orders-spin-icon' : ''} />
+                    <span>Refresh</span>
+                  </button>
                 </div>
 
-                <div className="order-summary-row">
-                  <div className="order-details-col">
-                    <h4 className="order-rig-name">Samsung 980 PRO 2TB NVMe PCIe 4.0 SSD</h4>
-                    <p className="order-parts-summary">Single Component Upgrade Order • Standard Sealed Retail Pack</p>
+                {loadingOrders ? (
+                  <div className="orders-state-card">
+                    <Loader2 size={30} className="orders-spin-icon" />
+                    <h3>Loading Order History...</h3>
+                    <p>Fetching your verified orders from the server.</p>
                   </div>
-                  <div className="order-price-col">
-                    <span className="order-cost-label">Total Amount</span>
-                    <span className="order-cost-num">₹ 14,999</span>
+                ) : ordersError ? (
+                  <div className="orders-state-card state-error">
+                    <AlertTriangle size={30} className="orders-state-icon" />
+                    <h3>Could Not Load Orders</h3>
+                    <p>{ordersError}</p>
                     <button
                       type="button"
-                      className="btn-download-invoice"
-                      onClick={() => showNotification('Downloading Official GST Tax Invoice for Order #PCL-77102...')}
+                      className="btn-orders-primary"
+                      onClick={() => loadOrders(ordersPage)}
                     >
-                      <Download size={13} />
-                      <span>Tax Invoice (PDF)</span>
+                      Try Again
                     </button>
                   </div>
-                </div>
-              </div>
-            </div>
+                ) : orders.length === 0 ? (
+                  <div className="orders-state-card">
+                    <Package size={36} className="orders-state-icon" />
+                    <h3>No Orders Placed Yet</h3>
+                    <p>
+                      Configure a PC build in the Configurator and complete a Braintree Sandbox checkout to see your orders here.
+                    </p>
+                    <button type="button" className="btn-orders-primary" onClick={onGoToBuilder}>
+                      <span>Go to Build Studio</span>
+                      <ArrowRight size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="orders-cards-stack">
+                      {orders.map((order) => {
+                        const orderTotal = Math.round(Number(order.total_amount || 0));
+                        const placedDate = new Date(order.created_at).toLocaleString('en-IN', {
+                          dateStyle: 'medium',
+                          timeStyle: 'short'
+                        });
+
+                        return (
+                          <div key={order.id} className="order-item-card">
+                            <div className="order-top-strip">
+                              <div className="order-id-group">
+                                <span className="order-id-num">{order.order_number}</span>
+                                <span className="order-date-tag">{placedDate}</span>
+                                <span className="order-courier-tag">
+                                  <FlaskConical size={11} />
+                                  <span>Test Mode Demo</span>
+                                </span>
+                              </div>
+                              <div className="order-badges-cluster">
+                                <span className={`order-status-badge status-${order.order_status?.toLowerCase()}`}>
+                                  {order.order_status}
+                                </span>
+                                <span className="order-payment-pill">
+                                  Payment: {order.payment_status}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="order-summary-row">
+                              <div className="order-details-col">
+                                <h4 className="order-rig-name">
+                                  {order.item_count || order.items?.length || 0} Component(s)
+                                </h4>
+                                <p className="order-parts-summary">
+                                  {order.items_summary ||
+                                    (order.items || []).map((i) => i.product_name_snapshot).join(' • ')}
+                                </p>
+                                <div className="order-destination">
+                                  <MapPin size={13} />
+                                  <span>
+                                    Deliver to: {order.customer_name}, {order.city}, {order.state} - {order.postal_code}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="order-price-col">
+                                <span className="order-cost-label">
+                                  Total ({order.currency || 'INR'})
+                                </span>
+                                <span className="order-cost-num">
+                                  ₹ {orderTotal.toLocaleString('en-IN')}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="btn-view-order-detail"
+                                  onClick={() => loadSingleOrderDetail(order.id)}
+                                >
+                                  <span>View Order Details</span>
+                                  <ChevronRight size={14} />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {(hasPrevOrders || hasNextOrders) && (
+                      <div className="orders-pagination-bar">
+                        <button
+                          type="button"
+                          className="btn-orders-secondary"
+                          disabled={!hasPrevOrders || loadingOrders}
+                          onClick={() => loadOrders(ordersPage - 1)}
+                        >
+                          Previous
+                        </button>
+                        <span className="pagination-page-label">Page {ordersPage}</span>
+                        <button
+                          type="button"
+                          className="btn-orders-secondary"
+                          disabled={!hasNextOrders || loadingOrders}
+                          onClick={() => loadOrders(ordersPage + 1)}
+                        >
+                          Next
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
+            )}
           </div>
         )}
       </div>

@@ -20,6 +20,7 @@ import {
   Thermometer
 } from 'lucide-react';
 import { getComponentImage, formatSpecs } from '../utils/hardwareImages';
+import { getProductInrPrice } from '../utils/pricing';
 import './RecommendationsPage.css';
 
 export default function RecommendationsPage({
@@ -54,20 +55,24 @@ export default function RecommendationsPage({
         ? {
             id: 'mb-04',
             category: 'motherboard',
-            name: 'MSI MAG B650 TOMAHAWK WIFI',
+            name: 'MAG B650 TOMAHAWK WIFI',
             brand: 'MSI',
-            price: 21999,
+            price: 209.99,
+            price_inr: 17849,
             specsLine1: 'Socket: AM5 • ATX Form Factor',
-            specsLine2: 'DDR5 (4 slots) • 3x M.2 PCIe 4.0'
+            specsLine2: 'DDR5 (4 slots) • 3x M.2 PCIe 4.0',
+            specs: { socket: 'AM5', form_factor: 'ATX', memory_type: 'DDR5' }
           }
         : {
             id: 'mb-10',
             category: 'motherboard',
-            name: 'MSI MAG Z790 TOMAHAWK WIFI',
+            name: 'MAG Z790 TOMAHAWK WIFI',
             brand: 'MSI',
-            price: 26999,
+            price: 239.99,
+            price_inr: 20399,
             specsLine1: 'Socket: LGA1700 • ATX Form Factor',
-            specsLine2: 'DDR5 (4 slots) • 4x M.2 PCIe 4.0'
+            specsLine2: 'DDR5 (4 slots) • 4x M.2 PCIe 4.0',
+            specs: { socket: 'LGA1700', form_factor: 'ATX', memory_type: 'DDR5' }
           }
     },
     {
@@ -82,11 +87,13 @@ export default function RecommendationsPage({
       recommendedItem: {
         id: 'ram-08',
         category: 'ram',
-        name: 'G.Skill Flare X5 32GB (2x16GB) DDR5-6000',
+        name: 'Flare X5 32GB (2x16GB) DDR5-6000',
         brand: 'G.Skill',
-        price: 9999,
+        price: 104.99,
+        price_inr: 8924,
         specsLine1: '32GB (2x16GB) • DDR5-6000MHz',
-        specsLine2: 'CAS Latency: CL30 • AMD EXPO & Intel XMP'
+        specsLine2: 'CAS Latency: CL30 • AMD EXPO & Intel XMP',
+        specs: { type: 'DDR5', speed_mhz: 6000, capacity_gb: 32, modules: 2, cas_latency: 30 }
       }
     },
     {
@@ -101,11 +108,13 @@ export default function RecommendationsPage({
       recommendedItem: {
         id: 'gpu-03',
         category: 'gpu',
-        name: 'MSI GeForce RTX 4070 Ti GAMING X TRIO',
+        name: 'GeForce RTX 4070 Ti GAMING X TRIO 12G',
         brand: 'MSI',
-        price: 74999,
+        price: 699.99,
+        price_inr: 59499,
         specsLine1: '12GB GDDR6X • 337mm Length',
-        specsLine2: 'Boost: 2745 MHz • TDP: 285W'
+        specsLine2: 'Chipset: GeForce RTX 4070 Ti • TDP: 285W',
+        specs: { vram_gb: 12, length_mm: 337, tdp_w: 285, chipset: 'GeForce RTX 4070 Ti' }
       }
     },
     {
@@ -120,11 +129,13 @@ export default function RecommendationsPage({
       recommendedItem: {
         id: 'cooler-03',
         category: 'cooler',
-        name: 'DeepCool AK620 Dual-Tower Cooler',
+        name: 'AK620',
         brand: 'DeepCool',
-        price: 5499,
-        specsLine1: 'Type: Dual Tower Air • Height: 160mm',
-        specsLine2: 'Supports: AM5; LGA1700 • TDP Rating: 260W'
+        price: 54.99,
+        price_inr: 4674,
+        specsLine1: 'Type: Air Cooler • Height: 160mm',
+        specsLine2: 'Supports: AM4; AM5; LGA1700 • TDP Rating: 260W',
+        specs: { type: 'Air Cooler', height_mm: 160, tdp_rating_w: 260 }
       }
     },
     {
@@ -137,11 +148,13 @@ export default function RecommendationsPage({
       recommendedItem: {
         id: 'psu-08',
         category: 'psu',
-        name: 'Corsair RM850x 850W 80+ Gold',
+        name: 'RM850x',
         brand: 'Corsair',
-        price: 11499,
+        price: 134.99,
+        price_inr: 11474,
         specsLine1: '850W • Fully Modular • 80+ Gold',
-        specsLine2: 'Zero RPM Fan Mode • 10-Year Warranty'
+        specsLine2: 'Zero RPM Fan Mode • ATX Form Factor',
+        specs: { wattage_w: 850, efficiency: '80+ Gold', modular: 'Fully Modular' }
       }
     }
   ];
@@ -257,7 +270,7 @@ export default function RecommendationsPage({
                     <p className="suggestion-specs">{rec.recommendedItem.specsLine1}</p>
                     <p className="suggestion-specs sub-spec">{rec.recommendedItem.specsLine2}</p>
                     <span className="suggestion-price">
-                      ₹ {rec.recommendedItem.price.toLocaleString('en-IN')}
+                      ₹ {getProductInrPrice(rec.recommendedItem).toLocaleString('en-IN')}
                     </span>
                   </div>
 

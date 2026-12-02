@@ -4,7 +4,9 @@ Django settings for PcLoom project.
 
 import os
 from datetime import timedelta
+from decimal import Decimal
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -19,6 +21,16 @@ DEBUG = os.getenv("DEBUG", "True").lower() in ("true", "1", "yes")
 
 allowed_hosts_str = os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1")
 ALLOWED_HOSTS = [h.strip() for h in allowed_hosts_str.split(",") if h.strip()]
+for _platform_host in (
+    os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip(),
+    os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip(),
+):
+    if _platform_host and _platform_host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_platform_host)
+
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    USE_X_FORWARDED_HOST = True
 
 # Application definition
 INSTALLED_APPS = [
@@ -75,27 +87,66 @@ WSGI_APPLICATION = "config.wsgi.application"
 # Custom User Model
 AUTH_USER_MODEL = "accounts.User"
 
-# Database Configuration
-DB_ENGINE = os.getenv("DB_ENGINE", "sqlite3").lower()
+def build_database_config(base_dir: Path = BASE_DIR, env=None) -> dict:
+    """
+    Build Django DATABASES['default'] configuration.
 
-if DB_ENGINE in ("postgres", "postgresql", "psycopg2"):
-    DATABASES = {
-        "default": {
+    Priority:
+    1. DATABASE_URL (postgres:// or postgresql://), commonly provided by managed PostgreSQL hosts.
+    2. Explicit DB_ENGINE=postgresql / postgres / psycopg2 with DB_* variables.
+    3. Local SQLite fallback for zero-setup development and tests.
+    """
+    environ = env if env is not None else os.environ
+    database_url = (environ.get("DATABASE_URL") or "").strip()
+    db_engine = (environ.get("DB_ENGINE") or "sqlite3").strip().lower()
+    conn_max_age = int((environ.get("DB_CONN_MAX_AGE") or "600").strip())
+
+    if database_url:
+        parsed = urlparse(database_url)
+        scheme = parsed.scheme.lower()
+        if scheme in ("postgres", "postgresql", "pgsql", "psycopg2"):
+            query_params = parse_qs(parsed.query)
+            sslmode = (
+                (query_params.get("sslmode") or [None])[0]
+                or (environ.get("DB_SSLMODE") or "").strip()
+            )
+            config = {
+                "ENGINE": "django.db.backends.postgresql",
+                "NAME": parsed.path.lstrip("/"),
+                "USER": unquote(parsed.username or ""),
+                "PASSWORD": unquote(parsed.password or ""),
+                "HOST": parsed.hostname or "localhost",
+                "PORT": str(parsed.port or 5432),
+                "CONN_MAX_AGE": conn_max_age,
+                "CONN_HEALTH_CHECKS": True,
+            }
+            if sslmode:
+                config["OPTIONS"] = {"sslmode": sslmode}
+            return config
+
+    if db_engine in ("postgres", "postgresql", "psycopg2"):
+        sslmode = (environ.get("DB_SSLMODE") or "").strip()
+        config = {
             "ENGINE": "django.db.backends.postgresql",
-            "NAME": os.getenv("DB_NAME", "pcloom_db"),
-            "USER": os.getenv("DB_USER", "postgres"),
-            "PASSWORD": os.getenv("DB_PASSWORD", "postgres"),
-            "HOST": os.getenv("DB_HOST", "localhost"),
-            "PORT": os.getenv("DB_PORT", "5432"),
+            "NAME": environ.get("DB_NAME", "pcloom_db"),
+            "USER": environ.get("DB_USER", "postgres"),
+            "PASSWORD": environ.get("DB_PASSWORD", "postgres"),
+            "HOST": environ.get("DB_HOST", "localhost"),
+            "PORT": environ.get("DB_PORT", "5432"),
+            "CONN_MAX_AGE": conn_max_age,
+            "CONN_HEALTH_CHECKS": True,
         }
+        if sslmode:
+            config["OPTIONS"] = {"sslmode": sslmode}
+        return config
+
+    return {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": base_dir / "db.sqlite3",
     }
-else:
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
-        }
-    }
+
+
+DATABASES = {"default": build_database_config()}
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
@@ -155,17 +206,39 @@ SPECTACULAR_SETTINGS = {
     "COMPONENT_SPLIT_REQUEST": True,
 }
 
-# CORS configuration
-CORS_ALLOWED_ORIGINS = [
-    os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/"),
+# CORS & CSRF configuration
+_frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
+_cors_extra = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
 ]
+CORS_ALLOWED_ORIGINS = list(dict.fromkeys([_frontend_url, *_cors_extra]))
 CORS_ALLOW_CREDENTIALS = True
 
-# Store settings
+_csrf_env = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+for _platform_host in (
+    os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip(),
+    os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip(),
+):
+    if _platform_host:
+        _csrf_env.append(f"https://{_platform_host}")
+if _csrf_env:
+    CSRF_TRUSTED_ORIGINS = list(dict.fromkeys(_csrf_env))
+
+# Store & Pricing settings
 STORE_NAME = os.getenv("STORE_NAME", "PcLoom")
+USD_TO_INR_RATE = Decimal(os.getenv("USD_TO_INR_RATE", "85"))
 RESERVATION_TTL_MINUTES = int(os.getenv("RESERVATION_TTL_MINUTES", "15"))
 
-# Razorpay credentials
-RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
-RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
-RAZORPAY_WEBHOOK_SECRET = os.getenv("RAZORPAY_WEBHOOK_SECRET", "")
+# Braintree Sandbox credentials (PayPal)
+BRAINTREE_ENV = os.getenv("BRAINTREE_ENV", "sandbox")
+BRAINTREE_MERCHANT_ID = os.getenv("BRAINTREE_MERCHANT_ID", "")
+BRAINTREE_PUBLIC_KEY = os.getenv("BRAINTREE_PUBLIC_KEY", "")
+BRAINTREE_PRIVATE_KEY = os.getenv("BRAINTREE_PRIVATE_KEY", "")
+BRAINTREE_MERCHANT_ACCOUNT_ID = os.getenv("BRAINTREE_MERCHANT_ACCOUNT_ID", "")
+BRAINTREE_CHARGE_CURRENCY = os.getenv("BRAINTREE_CHARGE_CURRENCY", "USD")

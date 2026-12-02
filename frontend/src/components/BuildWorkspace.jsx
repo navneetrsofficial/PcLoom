@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { fetchProducts } from '../services/api';
 import { getComponentImage, formatSpecs } from '../utils/hardwareImages';
+import { getProductInrPrice } from '../utils/pricing';
 import DynamicRigPreview from './DynamicRigPreview';
 import './BuildWorkspace.css';
 
@@ -91,8 +92,7 @@ export default function BuildWorkspace({
   // Total price in INR
   const totalPrice = useMemo(() => {
     return allEquippedItems.reduce((sum, item) => {
-      const p = typeof item.price === 'number' ? item.price : parseFloat(item.price) || 0;
-      const inr = p < 2000 ? Math.round(p * 85) : Math.round(p);
+      const inr = getProductInrPrice(item);
       const qty = item.quantity || 1;
       return sum + inr * qty;
     }, 0);
@@ -375,8 +375,7 @@ export default function BuildWorkspace({
                 filteredProducts.map((item, idx) => {
                   const cardImg = getComponentImage(selectedCategory, item);
                   const { l1, l2 } = formatSpecs(selectedCategory, item);
-                  const p = typeof item.price === 'number' ? item.price : parseFloat(item.price) || 0;
-                  const inrPrice = p < 2000 ? Math.round(p * 85) : Math.round(p);
+                  const inrPrice = getProductInrPrice(item);
 
                   // Check if this item is currently equipped
                   const rawVal = build[selectedCategory];
@@ -428,7 +427,7 @@ export default function BuildWorkspace({
                               onAddToBuild({
                                 ...item,
                                 category: selectedCategory,
-                                price: inrPrice,
+                                price_inr: inrPrice,
                                 image: cardImg,
                                 specsLine1: l1,
                                 specsLine2: l2
@@ -462,7 +461,7 @@ export default function BuildWorkspace({
                               onToggleCompare({
                                 ...item,
                                 category: selectedCategory,
-                                price: inrPrice,
+                                price_inr: inrPrice,
                                 image: cardImg,
                                 specsLine1: l1,
                                 specsLine2: l2

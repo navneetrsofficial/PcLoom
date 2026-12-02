@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { fetchProducts } from '../services/api';
 import { getComponentImage, formatSpecs } from '../utils/hardwareImages';
+import { getProductInrPrice } from '../utils/pricing';
 import './HardwareEncyclopedia.css';
 
 const ENCYCLOPEDIA_CATEGORIES = [
@@ -212,8 +213,7 @@ export default function HardwareEncyclopedia({
           {filteredProducts.map((item) => {
             const cardImg = getComponentImage(activeCategory, item);
             const { l1, l2 } = formatSpecs(activeCategory, item);
-            const p = typeof item.price === 'number' ? item.price : parseFloat(item.price) || 0;
-            const inrPrice = p < 2000 ? Math.round(p * 85) : Math.round(p);
+            const inrPrice = getProductInrPrice(item);
             const isCompared = compareList.some((c) => c.id === item.id);
 
             return (
@@ -268,7 +268,7 @@ export default function HardwareEncyclopedia({
                         onAddToBuild({
                           ...item,
                           category: activeCategory,
-                          price: inrPrice,
+                          price_inr: inrPrice,
                           image: cardImg,
                           specsLine1: l1,
                           specsLine2: l2
@@ -287,7 +287,7 @@ export default function HardwareEncyclopedia({
                         onToggleCompare({
                           ...item,
                           category: activeCategory,
-                          price: inrPrice,
+                          price_inr: inrPrice,
                           image: cardImg,
                           specsLine1: l1,
                           specsLine2: l2
@@ -321,8 +321,7 @@ export default function HardwareEncyclopedia({
               {filteredProducts.map((item) => {
                 const cardImg = getComponentImage(activeCategory, item);
                 const { l1, l2 } = formatSpecs(activeCategory, item);
-                const p = typeof item.price === 'number' ? item.price : parseFloat(item.price) || 0;
-                const inrPrice = p < 2000 ? Math.round(p * 85) : Math.round(p);
+                const inrPrice = getProductInrPrice(item);
                 const isCompared = compareList.some((c) => c.id === item.id);
 
                 return (
@@ -367,7 +366,7 @@ export default function HardwareEncyclopedia({
                             onAddToBuild({
                               ...item,
                               category: activeCategory,
-                              price: inrPrice,
+                              price_inr: inrPrice,
                               image: cardImg,
                               specsLine1: l1,
                               specsLine2: l2
@@ -384,7 +383,7 @@ export default function HardwareEncyclopedia({
                             onToggleCompare({
                               ...item,
                               category: activeCategory,
-                              price: inrPrice,
+                              price_inr: inrPrice,
                               image: cardImg,
                               specsLine1: l1,
                               specsLine2: l2
@@ -522,7 +521,7 @@ export default function HardwareEncyclopedia({
                   onAddToBuild({
                     ...inspectingItem,
                     category: activeCategory,
-                    price: inspectingItem.inrPrice,
+                    price_inr: inspectingItem.inrPrice,
                     image: inspectingItem.cardImg,
                     specsLine1: inspectingItem.l1,
                     specsLine2: inspectingItem.l2
@@ -541,7 +540,7 @@ export default function HardwareEncyclopedia({
                   onToggleCompare({
                     ...inspectingItem,
                     category: activeCategory,
-                    price: inspectingItem.inrPrice,
+                    price_inr: inspectingItem.inrPrice,
                     image: inspectingItem.cardImg,
                     specsLine1: inspectingItem.l1,
                     specsLine2: inspectingItem.l2

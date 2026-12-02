@@ -21,6 +21,7 @@ import {
   Minus
 } from 'lucide-react';
 import { checkCompatibility } from '../services/api';
+import { getProductInrPrice } from '../utils/pricing';
 import './CurrentBuildDrawer.css';
 
 const ICON_MAP = {
@@ -78,8 +79,7 @@ export default function CurrentBuildDrawer({
 
   // Total price and power draw calculation
   const totalPrice = flatItems.reduce((sum, item) => {
-    const p = typeof item.price === 'number' ? item.price : parseFloat(item.price) || 0;
-    const inrPrice = p < 2000 ? Math.round(p * 85) : Math.round(p);
+    const inrPrice = getProductInrPrice(item);
     const qty = item.quantity || 1;
     return sum + inrPrice * qty;
   }, 0);
@@ -223,8 +223,7 @@ export default function CurrentBuildDrawer({
             ) : (
               flatItems.map((item, index) => {
                 const Icon = ICON_MAP[item.category] || Cpu;
-                const p = typeof item.price === 'number' ? item.price : parseFloat(item.price) || 0;
-                const formattedPrice = p < 2000 ? Math.round(p * 85) : Math.round(p);
+                const formattedPrice = getProductInrPrice(item);
                 const qty = item.quantity || 1;
 
                 return (
@@ -290,7 +289,17 @@ export default function CurrentBuildDrawer({
           <h4 className="summary-heading">Build Summary</h4>
 
           <div className="summary-line">
-            <span className="summary-label">Total Price</span>
+            <span className="summary-label">Subtotal ({flatItems.reduce((s, i) => s + (i.quantity || 1), 0)} units)</span>
+            <span className="summary-value">₹ {totalPrice.toLocaleString('en-IN')}</span>
+          </div>
+
+          <div className="summary-line">
+            <span className="summary-label">Additional Charges</span>
+            <span className="summary-value">₹ 0</span>
+          </div>
+
+          <div className="summary-line">
+            <span className="summary-label">Final Payable Amount</span>
             <span className="summary-value price-total">₹ {totalPrice.toLocaleString('en-IN')}</span>
           </div>
 
@@ -328,6 +337,7 @@ export default function CurrentBuildDrawer({
               type="button"
               className="action-btn-primary add-cart-btn"
               onClick={onAddToCart}
+              disabled={flatItems.length === 0}
             >
               <ShoppingCart size={16} />
               <span>Checkout Order</span>

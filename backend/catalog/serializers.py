@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from .models import Category, SpecDefinition, Product
+from .pricing import get_product_inr_price
 
 
 class SpecDefinitionSerializer(serializers.ModelSerializer):
@@ -19,6 +20,7 @@ class CategorySerializer(serializers.ModelSerializer):
 class ProductListSerializer(serializers.ModelSerializer):
     category_id = serializers.CharField(source="category.id", read_only=True)
     category_name = serializers.CharField(source="category.name", read_only=True)
+    price_inr = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
@@ -30,15 +32,20 @@ class ProductListSerializer(serializers.ModelSerializer):
             "brand",
             "seller_name",
             "price",
+            "price_inr",
             "stock",
             "image_url",
             "specs",
             "is_active",
         ]
 
+    def get_price_inr(self, obj):
+        return int(get_product_inr_price(obj))
+
 
 class ProductDetailSerializer(serializers.ModelSerializer):
     category = CategorySerializer(read_only=True)
+    price_inr = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
@@ -49,6 +56,7 @@ class ProductDetailSerializer(serializers.ModelSerializer):
             "brand",
             "seller_name",
             "price",
+            "price_inr",
             "stock",
             "image_url",
             "specs",
@@ -58,3 +66,6 @@ class ProductDetailSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+    def get_price_inr(self, obj):
+        return int(get_product_inr_price(obj))

@@ -1,4 +1,5 @@
 from decimal import Decimal, InvalidOperation
+from django.db.models import Prefetch
 from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -16,6 +17,14 @@ from .serializers import (
     BuildRecommendRequestSerializer,
     BuildShareSerializer,
 )
+
+
+def _builds_with_prefetched_items():
+    """Return Build queryset prefetching items alongside joined product and category rows."""
+    items_qs = BuildItem.objects.select_related(
+        "product", "category", "product__category"
+    )
+    return Build.objects.prefetch_related(Prefetch("items", queryset=items_qs))
 
 
 class StatelessCompatCheckView(APIView):
@@ -64,11 +73,12 @@ class BuildListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         user = self.request.user
+        base_qs = _builds_with_prefetched_items()
         if user.is_authenticated:
-            return Build.objects.filter(user=user).prefetch_related("items__product__category")
+            return base_qs.filter(user=user)
         # For guests, return builds created in the current session
         session_build_ids = self.request.session.get("guest_build_ids", [])
-        return Build.objects.filter(id__in=session_build_ids).prefetch_related("items__product__category")
+        return base_qs.filter(id__in=session_build_ids)
 
     def perform_create(self, serializer):
         user = self.request.user if self.request.user.is_authenticated else None
@@ -85,7 +95,7 @@ class BuildDetailView(generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update name, or delete a saved build."""
 
     permission_classes = [AllowAny]
-    queryset = Build.objects.prefetch_related("items__product__category")
+    queryset = _builds_with_prefetched_items()
     serializer_class = BuildDetailWithCompatSerializer
     lookup_field = "id"
 
@@ -118,6 +128,7 @@ class BuildItemAddView(APIView):
             defaults={"product": product},
         )
 
+        build = _builds_with_prefetched_items().get(id=build.id)
         build_serializer = BuildDetailWithCompatSerializer(build)
         return Response(
             {
@@ -147,6 +158,7 @@ class BuildItemRemoveView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
+        build = _builds_with_prefetched_items().get(id=build.id)
         build_serializer = BuildDetailWithCompatSerializer(build)
         return Response(
             {
@@ -164,7 +176,7 @@ class BuildCheckView(APIView):
 
     def get(self, request, id, *args, **kwargs):
         try:
-            build = Build.objects.prefetch_related("items__product__category").get(id=id)
+            build = _builds_with_prefetched_items().get(id=id)
         except Build.DoesNotExist:
             return Response({"error": "Build not found."}, status=status.HTTP_404_NOT_FOUND)
 
@@ -237,6 +249,6 @@ class BuildShareView(generics.RetrieveAPIView):
     """
 
     permission_classes = [AllowAny]
-    queryset = Build.objects.prefetch_related("items__product__category")
+    queryset = _builds_with_prefetched_items()
     serializer_class = BuildShareSerializer
     lookup_field = "id"

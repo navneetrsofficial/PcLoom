@@ -7,7 +7,8 @@ to assemble a fully compatible, optimized 8-part PC build for a given purpose.
 
 from decimal import Decimal
 from typing import Dict, Any, List, Optional
-from catalog.models import Product, Category
+from catalog.cache import get_active_products_for_recommender
+from catalog.models import Product
 from .compatibility import evaluate_compatibility
 
 
@@ -24,10 +25,8 @@ def recommend_build(budget: Decimal, purpose: str = "gaming") -> Dict[str, Any]:
     if purpose not in ("gaming", "workstation", "general"):
         purpose = "gaming"
 
-    # Pre-fetch and group active products by category
-    all_products = list(
-        Product.objects.select_related("category").filter(is_active=True).order_by("price")
-    )
+    # Pre-fetch and group active products by category (from versioned cache + minimal columns)
+    all_products = get_active_products_for_recommender()
 
     by_cat: Dict[str, List[Product]] = {
         "cpu": [],
@@ -40,8 +39,18 @@ def recommend_build(budget: Decimal, purpose: str = "gaming") -> Dict[str, Any]:
         "cpu_cooler": [],
     }
     for p in all_products:
-        if p.category.id in by_cat:
-            by_cat[p.category.id].append(p)
+        if p.category_id in by_cat:
+            by_cat[p.category_id].append(p)
+
+    # Pre-normalize multi-value compatibility sets once outside nested loops
+    cooler_sockets = {
+        c.id: {str(s).upper().strip() for s in (c.specs.get("supported_sockets") or [])}
+        for c in by_cat["cpu_cooler"]
+    }
+    case_form_factors = {
+        c.id: {str(f).lower().strip() for f in (c.specs.get("supported_form_factors") or [])}
+        for c in by_cat["case"]
+    }
 
     # Helper to calculate purpose-specific performance weight
     def cpu_weight(cpu: Product) -> float:
@@ -113,7 +122,7 @@ def recommend_build(budget: Decimal, purpose: str = "gaming") -> Dict[str, Any]:
             # 4. Matching Cooler (supports socket & covers TDP)
             compat_coolers = [
                 c for c in by_cat["cpu_cooler"]
-                if cpu_socket in [str(s).upper().strip() for s in (c.specs.get("supported_sockets") or [])]
+                if cpu_socket in cooler_sockets[c.id]
             ]
             if not compat_coolers:
                 continue
@@ -146,7 +155,7 @@ def recommend_build(budget: Decimal, purpose: str = "gaming") -> Dict[str, Any]:
                 # 6. Matching Case (fits MB form factor, GPU length, and cooler height)
                 compat_cases = [
                     c for c in by_cat["case"]
-                    if mb_ff in [str(f).lower().strip() for f in (c.specs.get("supported_form_factors") or [])]
+                    if mb_ff in case_form_factors[c.id]
                     and c.specs.get("max_gpu_length_mm", 300) >= gpu_len
                     and c.specs.get("max_cooler_height_mm", 160) >= cooler_h
                 ]
@@ -211,12 +220,12 @@ def recommend_build(budget: Decimal, purpose: str = "gaming") -> Dict[str, Any]:
                 continue
             psu = min(psus, key=lambda p: p.price)
 
-            coolers = [c for c in by_cat["cpu_cooler"] if cpu_socket in [str(s).upper() for s in (c.specs.get("supported_sockets") or [])]]
+            coolers = [c for c in by_cat["cpu_cooler"] if cpu_socket in cooler_sockets[c.id]]
             if not coolers:
                 continue
             cooler = min(coolers, key=lambda c: c.price)
 
-            cases = [c for c in by_cat["case"] if mb_ff in [str(f).lower() for f in (c.specs.get("supported_form_factors") or [])]]
+            cases = [c for c in by_cat["case"] if mb_ff in case_form_factors[c.id]]
             if not cases:
                 continue
             case = min(cases, key=lambda c: c.price)

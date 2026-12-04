@@ -33,6 +33,9 @@ class BuildSerializer(serializers.ModelSerializer):
         ]
 
     def get_item_count(self, obj):
+        items_cache = getattr(obj, "_prefetched_objects_cache", {}).get("items")
+        if items_cache is not None:
+            return len(items_cache)
         return obj.items.count()
 
 

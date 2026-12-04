@@ -2,7 +2,9 @@
 Django settings for PcLoom project.
 """
 
+import importlib.util
 import os
+import sys
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -33,6 +35,14 @@ if not DEBUG:
     USE_X_FORWARDED_HOST = True
 
 # Application definition
+_RUNNING_TESTS = "test" in sys.argv or "pytest" in sys.modules
+ENABLE_SILK = (
+    DEBUG
+    and not _RUNNING_TESTS
+    and importlib.util.find_spec("silk") is not None
+    and os.getenv("ENABLE_SILK", "True").lower() in ("true", "1", "yes")
+)
+
 INSTALLED_APPS = [
     # Django core
     "django.contrib.admin",
@@ -55,6 +65,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.gzip.GZipMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -63,6 +74,10 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+if ENABLE_SILK:
+    INSTALLED_APPS.append("silk")
+    MIDDLEWARE.insert(2, "silk.middleware.SilkyMiddleware")
 
 ROOT_URLCONF = "config.urls"
 
@@ -178,6 +193,15 @@ MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# In-memory cache for read-heavy catalog metadata and queries
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "pcloom-default-cache",
+        "TIMEOUT": 300,
+    }
+}
 
 # Django REST Framework
 REST_FRAMEWORK = {

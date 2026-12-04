@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 from django.conf import settings
 from django.db import models
 from catalog.models import Category, Product
@@ -27,7 +28,14 @@ class Build(models.Model):
 
     @property
     def total_price(self):
-        return sum(item.product.price for item in self.items.select_related("product"))
+        # Reuse prefetched items when available instead of firing an extra query per build.
+        items_cache = getattr(self, "_prefetched_objects_cache", {}).get("items")
+        if items_cache is not None:
+            return sum((item.product.price for item in items_cache), Decimal("0.00"))
+        return sum(
+            (item.product.price for item in self.items.select_related("product")),
+            Decimal("0.00"),
+        )
 
 
 class BuildItem(models.Model):

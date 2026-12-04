@@ -527,7 +527,11 @@ def evaluate_compatibility(parts: Dict[str, Any]) -> Dict[str, Any]:
 
 def evaluate_build(build) -> Dict[str, Any]:
     """Convenience wrapper to evaluate a Django Build instance."""
-    parts = {}
-    for item in build.items.select_related("product", "category"):
-        parts[item.category.id] = item.product
+    items_cache = getattr(build, "_prefetched_objects_cache", {}).get("items")
+    items = (
+        items_cache
+        if items_cache is not None
+        else build.items.select_related("product", "category")
+    )
+    parts = {item.category_id: item.product for item in items}
     return evaluate_compatibility(parts)

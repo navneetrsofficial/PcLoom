@@ -2,6 +2,7 @@
 URL configuration for PcLoom project.
 """
 
+from django.conf import settings
 from django.contrib import admin
 from django.db import DatabaseError, connection
 from django.http import JsonResponse
@@ -46,3 +47,6 @@ urlpatterns = [
     path("api/builds/", include("builds.urls", namespace="builds")),
     path("api/orders/", include("orders.urls", namespace="orders")),
 ]
+
+if getattr(settings, "ENABLE_SILK", False):
+    urlpatterns.append(path("silk/", include("silk.urls", namespace="silk")))

@@ -624,9 +624,13 @@ export default function App() {
     showNotification('Shareable build link copied to clipboard!');
   };
 
-  // Load popular preset
+  // Load popular preset into active build and open build drawer
   const handleLoadPreset = (preset) => {
-    showNotification(`Loaded "${preset.title}" into Configurator!`);
+    if (preset?.parts) {
+      setBuild(preset.parts);
+      setIsCartOpen(true);
+      showNotification(`Loaded "${preset.title}" into Configurator!`);
+    }
     scrollToDashboard();
   };
 

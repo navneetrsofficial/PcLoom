@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 126" width="880" height="126" role="img" aria-label="Copyright © 2026 Navneet Sharma - All Rights Reserved">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#111318" />
+      <stop offset="100%" stop-color="#181510" />
+    </linearGradient>
+    <linearGradient id="shieldBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2a2212" />
+      <stop offset="100%" stop-color="#17140d" />
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Rounded Container -->
+  <rect x="2" y="2" width="876" height="122" rx="12" fill="url(#bgGrad)" stroke="#5c471b" stroke-width="1.5" />
+
+  <!-- Subtle Corner Brackets -->
+  <path d="M 14 24 L 14 14 L 24 14" fill="none" stroke="#6b5322" stroke-width="1.2" />
+  <path d="M 856 14 L 866 14 L 866 24" fill="none" stroke="#6b5322" stroke-width="1.2" />
+  <path d="M 14 102 L 14 112 L 24 112" fill="none" stroke="#6b5322" stroke-width="1.2" />
+  <path d="M 856 112 L 866 112 L 866 102" fill="none" stroke="#6b5322" stroke-width="1.2" />
+
+  <!-- Left Shield + Lock Emblem -->
+  <g transform="translate(36, 29)">
+    <path d="M 32 0 L 62 11 V 34 C 62 50 49 61 32 68 C 15 61 2 50 2 34 V 11 Z" fill="url(#shieldBg)" stroke="#c99c38" stroke-width="1.6" />
+    <path d="M 32 6 L 56 15 V 34 C 56 47 45 56 32 62 C 19 56 8 47 8 34 V 15 Z" fill="none" stroke="#755a20" stroke-width="1" />
+    <!-- Padlock -->
+    <rect x="24" y="31" width="16" height="13" rx="2.5" fill="none" stroke="#e2b44b" stroke-width="1.8" />
+    <path d="M 27 31 V 26 A 5 5 0 0 1 37 26 V 31" fill="none" stroke="#e2b44b" stroke-width="1.8" />
+    <circle cx="32" cy="37.5" r="1.5" fill="#e2b44b" />
+  </g>
+
+  <!-- Center Text Stack -->
+  <text x="122" y="42" fill="#d4a744" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" letter-spacing="1.6">
+    INTELLECTUAL PROPERTY &amp; PROPRIETARY NOTICE
+  </text>
+  <text x="122" y="70" fill="#f3f4f6" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="22" font-weight="700">
+    Copyright © 2026 Navneet Sharma
+  </text>
+  <text x="122" y="94" fill="#9ca3af" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5">
+    Publicly visible for portfolio inspection and educational reference only. No reuse license granted.
+  </text>
+
+  <!-- Right Status Badge -->
+  <rect x="656" y="42" width="188" height="38" rx="7" fill="#1b160d" stroke="#8f6d27" stroke-width="1.3" />
+  <text x="750" y="65.5" text-anchor="middle" fill="#e5b84b" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" letter-spacing="0.8">
+    ALL RIGHTS RESERVED
+  </text>
+</svg>

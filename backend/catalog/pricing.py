@@ -3,7 +3,7 @@ Centralized Pricing & Currency Conversion Utility for PcLoom.
 
 All catalog Product.price records are stored authoritatively in USD.
 This module is the single source of truth for converting catalog USD prices
-into authoritative INR rupee amounts (and Razorpay paise) using the explicitly
+into authoritative INR rupee amounts (and integer paise) using the explicitly
 configured USD_TO_INR_RATE setting.
 """
 
@@ -50,7 +50,7 @@ def get_product_inr_price(product) -> Decimal:
 
 
 def inr_to_paise(inr_amount) -> int:
-    """Convert an INR Decimal amount into integer paise for Razorpay APIs."""
+    """Convert an INR Decimal amount into integer paise (minor currency units)."""
     try:
         inr = Decimal(str(inr_amount))
     except (InvalidOperation, ValueError, TypeError) as exc:

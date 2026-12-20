@@ -47,7 +47,7 @@
 | **Compatibility UX** | Compatibility runs only inside a Build. The cart can hold loose parts and one or more builds. | Shoppers may buy parts for different PCs or already own some parts. Constant "not compatible" warnings would annoy them. |
 | **Blocking** | Warn, never block. Offer "Proceed anyway". | The buyer may already own the matching part. |
 | **Database** | PostgreSQL from day one. | Row-level locking (`select_for_update`) does not work on SQLite. |
-| **Payments** | Razorpay in test mode. | Realistic flow (webhooks, signatures) without real money. |
+| **Payments** | Braintree Sandbox (PayPal). | Realistic flow (client tokens, server-side sale verification, webhooks) without real money. |
 | **Data** | About 60–100 parts across 8 categories, seeded from an open dataset and cleaned by hand. No live scraping. | Accurate specs are the biggest risk, because wrong data gives wrong compatibility results. |
 | **Images** | Use generic category icons, placeholders, or properly licensed images stored with the project. Do not hotlink other sites. | Avoids licensing problems and broken images. |
 
@@ -142,7 +142,7 @@
 ### 6.5 Checkout and Orders
 * **Atomic whole-build reservation**: all parts of a build are reserved together (all or nothing) at checkout, using database transactions and row locking (`select_for_update`).
 * Reservations expire after a set time, and expired stock is released.
-* Payments in Razorpay test mode.
+* Payments in Braintree Sandbox (PayPal) test mode.
 * Webhook signature verification.
 * Idempotent order creation, so a repeated webhook does not create duplicate orders.
 * Order state machine: `pending` → `paid` → `shipped` → `delivered`, plus `cancelled` and `refunded`. Only valid transitions are allowed, enforced by the backend.
@@ -196,7 +196,7 @@
 ## 8. Tech Stack
 
 * **Languages**: Python, JavaScript, SQL, HTML, CSS
-* **Backend**: Django, Django REST Framework, PostgreSQL, Celery, Redis, SimpleJWT, drf-spectacular, Razorpay SDK (test mode), Gunicorn
+* **Backend**: Django, Django REST Framework, PostgreSQL, Celery, Redis, SimpleJWT, drf-spectacular, Braintree Python SDK (sandbox), Gunicorn
 * **Frontend**: React, Vite, React Router, Axios, Tailwind CSS, SVG (2D build view), Context API (or Zustand)
 * **Testing**: pytest, pytest-django, Locust
 * **DevOps and Tools**: Git, GitHub, GitHub Actions, Docker, Docker Compose, Postman or Thunder Client
@@ -220,7 +220,7 @@
 | **StockReservation**| product, quantity, order or cart reference, expires_at |
 | **Order** | user, status, total, created_at |
 | **OrderItem** | order, product, price snapshot, quantity, build label (nullable) |
-| **Payment** | order, razorpay_order_id, razorpay_payment_id, status, processed webhook event IDs (for idempotency) |
+| **Payment** | order, braintree_transaction_id, payment_status, processed webhook event IDs (for idempotency) |
 
 ---
 
@@ -254,7 +254,7 @@
 * `POST /api/cart/add-build`
 
 ### Checkout, Payments, Orders
-* `POST /api/checkout` (reserves stock, creates the order and the Razorpay order)
+* `POST /api/orders/checkout/` (validates stock, computes authoritative totals, creates PENDING order + Braintree Sandbox client token)
 * `POST /api/payments/webhook`
 * `GET /api/orders`, `GET /api/orders/{id}`
 
@@ -263,22 +263,26 @@
 ## 11. Project Structure
 
 ```
-pcloom/
+PcLoom/
 ├── backend/
 │   ├── manage.py
+│   ├── Procfile
 │   ├── requirements.txt
 │   ├── .env.example
-│   ├── config/          # settings, main urls
-│   ├── accounts/        # users, login
-│   ├── catalog/         # products, categories, specs
-│   ├── builds/          # builds + compatibility engine
-│   └── orders/          # cart, checkout, payments
-├── frontend/            # React + Vite
+│   ├── config/          # settings, main urls, wsgi/asgi
+│   ├── accounts/        # custom user, JWT auth
+│   ├── catalog/         # products, categories, specs, caching, pricing
+│   ├── builds/          # builds, 13-rule compatibility engine, recommender
+│   └── orders/          # checkout, Braintree Sandbox verification, webhooks, orders
+├── frontend/            # React 19 + Vite (deployed on Vercel)
+│   ├── index.html
 │   ├── package.json
-│   └── src/             # pages, components, api, hooks
-├── docs/                # requirements.md, ERD, API list
-├── docker-compose.yml   # add later
-├── README.md
+│   ├── vite.config.js
+│   └── src/             # components, data, services, utils
+├── data/                # 80-part catalog CSV dataset (8 categories)
+├── docs/                # requirements.md, braintree_setup.md, data_quality_report.md, test_builds.md
+├── LICENSE
+├── readme.md
 └── .gitignore
 ```
 

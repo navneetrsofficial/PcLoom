@@ -44,7 +44,7 @@ export default function StickyNavbar({
           <div className="brand-icon-hex">
             <Shield size={18} className="shield-icon" />
           </div>
-          <span className="brand-text">PCLoom</span>
+          <span className="brand-text">PcLoom</span>
         </a>
 
         {/* Navigation Links */}

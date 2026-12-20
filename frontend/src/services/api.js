@@ -165,7 +165,7 @@ function extractApiErrorMessage(data, fallbackMsg) {
 }
 
 /**
- * Create a PENDING PcLoom demo order and initialize a Razorpay Test Mode order.
+ * Create a PENDING PcLoom demo order and initialize a Braintree Sandbox Drop-in client token.
  * Authoritative INR totals are strictly calculated server-side.
  */
 export async function createCheckoutOrder(payload) {
